@@ -1112,15 +1112,50 @@ els.copyBtn.addEventListener("click", async () => {
   }, 1600);
 });
 
+function allTagsFromCatalogData(data) {
+  const allTags = [];
+  const keys = new Set();
+
+  for (const category of data) {
+    for (const section of category.sections || []) {
+      for (const item of section.tags || []) {
+        if (!item?.tag || keys.has(item.tag)) continue;
+        keys.add(item.tag);
+        allTags.push(item);
+      }
+    }
+  }
+
+  return allTags;
+}
+
+async function loadGeneratedCatalog() {
+  const response = await fetch("./catalog.generated.json");
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+  const payload = await response.json();
+  if (!payload || !Array.isArray(payload.data) || payload.data.length === 0) {
+    throw new Error("Invalid generated catalog");
+  }
+
+  const allTags = allTagsFromCatalogData(payload.data);
+
+  return {
+    data: payload.data,
+    allTags,
+    accepted: Number(payload.accepted) || allTags.length
+  };
+}
+
 async function initializeCatalog() {
   rebuildTagLookup();
   render();
   els.dataStatus.textContent = "簡易辞書";
 
   try {
-    const remote = await catalog.loadRemote();
-    DATA = remote.data;
-    ALL_TAGS = remote.allTags;
+    const generated = await loadGeneratedCatalog();
+    DATA = generated.data;
+    ALL_TAGS = generated.allTags;
     rebuildTagLookup();
 
     state.categoryId = DATA[0].id;
@@ -1130,17 +1165,17 @@ async function initializeCatalog() {
     state.storageReady = true;
 
     els.dataStatus.textContent =
-      `Danbooru由来 ${remote.accepted.toLocaleString()} tags`;
+      `Danbooru由来 ${generated.accepted.toLocaleString()} tags`;
 
     render();
   } catch (err) {
-    console.warn("Remote catalog load failed:", err);
+    console.warn("Generated catalog load failed:", err);
 
     rebuildTagLookup();
     restorePersistentState();
     state.storageReady = true;
 
-    els.dataStatus.textContent = "簡易辞書（外部読込失敗）";
+    els.dataStatus.textContent = "簡易辞書（カタログ読込失敗）";
     render();
   }
 }
